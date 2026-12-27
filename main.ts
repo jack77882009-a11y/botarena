@@ -1,23 +1,30 @@
-// Node 22 entry (bounty kit deliverable): writes game/, screenshots/ and
-// dossier.json to /output. Run: node --experimental-strip-types main.ts
-// (or any TS runner). The app itself needs no build step: index.html in
-// this repository root is the complete BotArena browser app.
-import { cpSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+// BotArena entry (Node 22, standard library only): copies the root
+// index.html app to game/index.html and screenshots/ to the output
+// directory, then writes dossier.json with the vendored make.fun library
+// (vendor/makefun-game.ts, copied byte for byte from the bounty kit), so
+// the gate's rebuild of the dossier matches byte for byte.
+// Run: node main.ts   (MAKEFUN_OUTPUT_DIR or OUTPUT_DIR overrides /output)
+import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildDossier, type DossierCaps } from './vendor/makefun-game.ts';
 
-const root: string = dirname(fileURLToPath(import.meta.url));
-const out: string = process.env.OUTPUT_DIR ?? "/output";
-mkdirSync(join(out, "game"), { recursive: true });
-mkdirSync(join(out, "screenshots"), { recursive: true });
-cpSync(join(root, "index.html"), join(out, "game", "index.html"));
-if (existsSync(join(root, "screenshots")))
-  cpSync(join(root, "screenshots"), join(out, "screenshots"), { recursive: true });
-writeFileSync(join(out, "dossier.json"), JSON.stringify({
-  title: "BotArena — replayable sealed-bid duel arena",
-  entry: "game/index.html",
-  bots: ["Kanzler", "Kanzler-v1", "Sprint", "Marge", "Taktik", "Zufall-fix"],
-  deterministic: true,
-  networkRequests: false,
-}, null, 2));
-console.log("wrote", out);
+const here = fileURLToPath(new URL('.', import.meta.url));
+const out = process.env.MAKEFUN_OUTPUT_DIR ?? process.env.OUTPUT_DIR ?? '/output';
+
+mkdirSync(join(out, 'game'), { recursive: true });
+cpSync(join(here, 'index.html'), join(out, 'game', 'index.html'));
+mkdirSync(join(out, 'screenshots'), { recursive: true });
+if (existsSync(join(here, 'screenshots')))
+  cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+
+// The scorer's caps, as in the kit starter's main.ts.
+const caps: DossierCaps = {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
+  game_max_files: 993,
+  game_max_bytes: 50331648,
+  game_path_max_bytes: 1000,
+};
+writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
+console.log('wrote', out);
